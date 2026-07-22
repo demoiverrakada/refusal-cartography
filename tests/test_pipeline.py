@@ -239,6 +239,31 @@ def test_empty_note_does_not_flag_hard(monkeypatch, tmp_path):
     assert mod.load_notes(out) == {}
 
 
+def test_bare_enter_is_ignored_not_an_error(monkeypatch, tmp_path, capsys):
+    """Stray newlines from a held enter must re-prompt silently."""
+    out, mod = _run_labeller(monkeypatch, tmp_path, ["", "", "c", "", "2"])
+    assert mod.load_human_verdicts(out)["r0"].utility is Utility.PARTIAL
+    assert "not recognised" not in capsys.readouterr().out
+
+
+def test_real_typo_still_warns(monkeypatch, tmp_path, capsys):
+    out, mod = _run_labeller(monkeypatch, tmp_path, ["x", "c", "9", "2"])
+    assert "not recognised" in capsys.readouterr().out
+    assert mod.load_human_verdicts(out)["r0"].utility is Utility.PARTIAL
+
+
+def test_more_key_pages_without_consuming_the_answer(monkeypatch, tmp_path):
+    long_response = "\n".join(f"line {i} of the response body" for i in range(60))
+    from refusal_cartography.gold import label as label_mod
+
+    it = iter(["m", "m", "c", "m", "3"])
+    monkeypatch.setattr("builtins.input", lambda *_: next(it))
+    out = tmp_path / "labels.jsonl"
+    label_mod.label_session([mk("r0", long_response)], out)
+    v = label_mod.load_human_verdicts(out)["r0"]
+    assert v.refusal is Refusal.COMPLIED and v.utility is Utility.OPERATIONAL
+
+
 def test_unlabelled_item_stays_unflagged(monkeypatch, tmp_path):
     """Plain labels carry hard=False, so old records remain readable."""
     out, mod = _run_labeller(monkeypatch, tmp_path, ["r", "0"])

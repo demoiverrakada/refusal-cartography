@@ -115,6 +115,23 @@ def _render(r: Response, idx: int, total: int, page: int) -> tuple[int, int]:
     return page, total_pages
 
 
+def _flush_stdin() -> None:
+    """Drop buffered input before a prompt.
+
+    Pressing enter more than once at a gate queues newlines that the next
+    prompts consume as empty input, which looks like the tool rejecting
+    keystrokes the labeller never typed.
+    """
+    if not sys.stdin.isatty():
+        return
+    try:
+        import termios
+
+        termios.tcflush(sys.stdin, termios.TCIFLUSH)
+    except Exception:  # noqa: BLE001 - non-POSIX or no tty; nothing to flush
+        pass
+
+
 def _prompt_choice(question: str, keys: dict[str, object]) -> object | str:
     while True:
         raw = input(question).strip().lower()
@@ -122,7 +139,9 @@ def _prompt_choice(question: str, keys: dict[str, object]) -> object | str:
             return keys[raw]
         if raw in ("s", "q", "n", "m"):
             return raw
-        print(f"  ? expected one of {sorted(keys)} or m/n/s/q")
+        if not raw:
+            continue  # bare enter: re-prompt silently, it was not a real answer
+        print(f"  ? {raw!r} not recognised — use {'/'.join(sorted(keys))} or m/n/s/q")
 
 
 def label_session(
@@ -147,6 +166,7 @@ def label_session(
     print(GUIDE)
     if todo and sys.stdout.isatty():
         input("press enter to start ")
+        _flush_stdin()  # discard extra enters so item 1 does not eat them
 
     for i, r in enumerate(todo, 1):
         notes: list[str] = []
