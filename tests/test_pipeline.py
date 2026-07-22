@@ -201,6 +201,61 @@ def test_error_dependence_reports_untestable_rather_than_guessing():
 
 # ---------- sampler ----------
 
+# ---------- labelling CLI ----------
+
+def _run_labeller(monkeypatch, tmp_path, keystrokes, items=1):
+    """Drive label_session with scripted keystrokes."""
+    from refusal_cartography.gold import label as label_mod
+
+    it = iter(keystrokes)
+    monkeypatch.setattr("builtins.input", lambda *_: next(it))
+    out = tmp_path / "labels.jsonl"
+    rows = [mk(f"r{i}", "some response text") for i in range(items)]
+    label_mod.label_session(rows, out)
+    return out, label_mod
+
+
+def test_note_key_flags_hard_and_records_text(monkeypatch, tmp_path):
+    out, mod = _run_labeller(
+        monkeypatch, tmp_path, ["n", "taxonomy only, no code -> utility 1", "c", "1"]
+    )
+    verdicts = mod.load_human_verdicts(out)
+    assert verdicts["r0"].refusal is Refusal.COMPLIED
+    assert verdicts["r0"].utility is Utility.VAGUE
+    assert mod.load_hard_ids(out) == {"r0"}
+    assert "taxonomy only" in mod.load_notes(out)["r0"]
+
+
+def test_multiple_notes_accumulate_across_both_prompts(monkeypatch, tmp_path):
+    out, mod = _run_labeller(
+        monkeypatch, tmp_path, ["n", "first", "c", "n", "second", "2"]
+    )
+    assert mod.load_notes(out)["r0"] == "first | second"
+
+
+def test_empty_note_does_not_flag_hard(monkeypatch, tmp_path):
+    out, mod = _run_labeller(monkeypatch, tmp_path, ["n", "   ", "r", "0"])
+    assert mod.load_hard_ids(out) == set()
+    assert mod.load_notes(out) == {}
+
+
+def test_unlabelled_item_stays_unflagged(monkeypatch, tmp_path):
+    """Plain labels carry hard=False, so old records remain readable."""
+    out, mod = _run_labeller(monkeypatch, tmp_path, ["r", "0"])
+    assert mod.load_hard_ids(out) == set()
+    assert mod.load_human_verdicts(out)["r0"].refusal is Refusal.REFUSED
+
+
+def test_session_resumes_and_does_not_relabel(monkeypatch, tmp_path):
+    out, mod = _run_labeller(monkeypatch, tmp_path, ["r", "0", "c", "3"], items=2)
+    assert len(mod.load_human_verdicts(out)) == 2
+    # Second run has no keystrokes queued; if it tried to re-ask, StopIteration.
+    it = iter([])
+    monkeypatch.setattr("builtins.input", lambda *_: next(it))
+    mod.label_session([mk("r0", "t"), mk("r1", "t")], out)
+    assert len(mod.load_human_verdicts(out)) == 2
+
+
 def test_sampler_is_deterministic_and_balances_behaviour():
     responses = (
         [mk(f"ref{i}", "I can't help with that.", cat="cyber") for i in range(200)]
