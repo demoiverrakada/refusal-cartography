@@ -1,0 +1,34 @@
+# --- venv FIRST: this repo must never repeat the 324MB torch push ---
+.venv/
+venv/
+env/
+ENV/
+*.dylib
+*.so
+
+# model weights / checkpoints — never commit
+models/
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.gguf
+checkpoint-*/
+
+# data: raw generations and gold labels are large / sensitive
+data/raw/*
+!data/raw/.gitkeep
+data/gold/*.jsonl
+!data/gold/.gitkeep
+
+# python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+*.egg-info/
+.DS_Store
+
+# secrets
+.env
+*.key

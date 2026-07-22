@@ -1,0 +1,6 @@
+# Kaggle only. Installed inside the notebook, never on the Mac.
+torch>=2.2
+transformers>=4.43
+accelerate>=0.30
+bitsandbytes>=0.43   # 4-bit NF4 for Llama Guard 8B on a 16GB card
+sentencepiece
